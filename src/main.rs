@@ -1,3 +1,9 @@
+use crate::sonora::{App, Sonora};
+
+mod auth;
+mod menu;
+mod sonora;
+
 fn main() {
-    println!("Hello, world!");
+    Sonora::new().run().expect("Could not run Sonora.")
 }
