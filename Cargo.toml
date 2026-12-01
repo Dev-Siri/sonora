@@ -1,19 +1,43 @@
 [package]
 name = "sonora"
-description = "Minimal Spotify client for macOS when you just want a Connect controller on the menu bar."
+description = "Minimal Spotify Connect controller for macOS on the menu bar."
 version = "0.0.1"
 edition = "2024"
 authors = ["Dev-Siri <s0431668@gmail.com>"]
 repository = "https://github.com/Dev-Siri/sonora"
 
+[package.metadata.bundle]
+name = "Sonora"
+identifier = "siri.dev.sonora"
+version = "0.0.1"
+category = "Music"
+short_description = "Spotify Controller"
+long_description = "Minimal Spotify Connect controller for macOS on the menu bar."
+
 [dependencies]
 tao = "0.38.0"
+keyring = { version = "3", features = ["apple-native"] }
 tray-icon = "0.27.0"
 image = { version = "0.25", default-features = false, features = ["png"] }
 anyhow = "1.0.105"
-librespot-core = "0.8.0"
-librespot-oauth = "0.8.0"
 tokio = { version = "1.54.1", features = ["full"] }
 dirs = "7.0.0"
 env_logger = "0.11.12"
 log = "0.4.35"
+reqwest = "0.13.5"
+chrono = "0.4.45"
+serde_json = "1.0.154"
+serde = "1.0.229"
+
+# spotify
+librespot-core = "0.8.0"
+librespot-oauth = "0.8.0"
+rspotify = "0.16.1"
+
+# macos 
+objc2 = "0.6.5"
+objc2-foundation = "0.3.2"
+objc2-app-kit = "0.3.2"
+objc2-media-player = "0.3.2"
+objc2-core-graphics = "0.3.2"
+block2 = "0.6.2"
