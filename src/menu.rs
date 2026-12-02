@@ -1,5 +1,6 @@
+use crate::playback::track::PlaybackTrack;
 use librespot_oauth::OAuthToken;
-use rspotify::model::{Device, PrivateUser, RepeatState};
+use rspotify::model::{CurrentUserQueue, Device, PlayableItem, PrivateUser, RepeatState};
 use std::collections::HashMap;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 
@@ -25,6 +26,7 @@ pub struct MenuState {
     pub device: Option<Device>,
     pub playback_state: Option<PlaybackState>,
     pub devices: Vec<Device>,
+    pub queue: Option<CurrentUserQueue>,
 }
 
 #[derive(Debug, Clone)]
@@ -50,21 +52,41 @@ impl MenuState {
             device: None,
             playback_state: None,
             devices: vec![],
+            queue: None,
         }
     }
 
+    // yeah make sure to update this everytime you add a new state member
     pub fn has_changed(&self, other: &Self) -> bool {
         self.me.as_ref().map(|me| &me.id) != other.me.as_ref().map(|me| &me.id)
             || self.device.as_ref().map(|d| (&d.id, &d.name))
                 != other.device.as_ref().map(|d| (&d.id, &d.name))
             || self
+                .devices
+                .iter()
+                .map(|d| (&d.id, &d.name, d.is_active, d.is_restricted))
+                .collect::<Vec<_>>()
+                != other
+                    .devices
+                    .iter()
+                    .map(|d| (&d.id, &d.name, d.is_active, d.is_restricted))
+                    .collect::<Vec<_>>()
+            || self
                 .playback_state
                 .as_ref()
-                .map(|p| (p.repeat_state, p.shuffle_state))
+                .map(|p| (p.is_playing, p.repeat_state, p.shuffle_state))
                 != other
                     .playback_state
                     .as_ref()
-                    .map(|p| (p.repeat_state, p.shuffle_state))
+                    .map(|p| (p.is_playing, p.repeat_state, p.shuffle_state))
+            || self
+                .queue
+                .as_ref()
+                .map(|q| (&q.currently_playing, &q.queue))
+                != other
+                    .queue
+                    .as_ref()
+                    .map(|q| (&q.currently_playing, &q.queue))
     }
 }
 
@@ -100,6 +122,118 @@ impl TrayMenuManager {
             menu.append(&PredefinedMenuItem::separator())?;
 
             if let Some(playback) = &state.playback_state {
+                let play_item = MenuItem::new(
+                    if playback.is_playing { "Pause" } else { "Play" },
+                    true,
+                    None,
+                );
+
+                menu.append(&play_item)?;
+                self.actions.insert(
+                    play_item.id().clone(),
+                    if playback.is_playing {
+                        MenuAction::Pause
+                    } else {
+                        MenuAction::Play
+                    },
+                );
+
+                let next_item = MenuItem::new("Next", true, None);
+                menu.append(&next_item)?;
+                self.actions
+                    .insert(next_item.id().clone(), MenuAction::Next);
+
+                let prev_item = MenuItem::new("Previous", true, None);
+                menu.append(&prev_item)?;
+                self.actions
+                    .insert(prev_item.id().clone(), MenuAction::Previous);
+
+                menu.append(&PredefinedMenuItem::separator())?;
+
+                let shuffle_item =
+                    CheckMenuItem::new("Shuffle", true, playback.shuffle_state, None);
+
+                menu.append(&shuffle_item)?;
+                self.actions.insert(
+                    shuffle_item.id().clone(),
+                    MenuAction::SetShuffle {
+                        enabled: !playback.shuffle_state,
+                    },
+                );
+
+                let repeat_menu = Submenu::new(
+                    format!(
+                        "Repeat Mode: {}",
+                        get_repeat_state_name(playback.repeat_state)
+                    ),
+                    true,
+                );
+
+                if let Some(queue) = &state.queue {
+                    let queue_menu = Submenu::new("Queue", true);
+
+                    if let Some(currently_playing) = &queue.currently_playing {
+                        let track_name = match currently_playing {
+                            PlayableItem::Track(track) => {
+                                format!("{} · {}", track.name, track.artists[0].name)
+                            }
+                            PlayableItem::Episode(ep) => ep.name.to_string(),
+                            PlayableItem::Unknown(unknown_item) => {
+                                if let Ok(track) =
+                                    serde_json::from_value::<PlaybackTrack>(unknown_item.clone())
+                                {
+                                    format!("{} · {}", track.name, track.artists[0].name)
+                                } else {
+                                    "Unknown".to_string()
+                                }
+                            }
+                        };
+
+                        queue_menu.append(&PredefinedMenuItem::section_header("Now Playing"))?;
+                        queue_menu.append(&MenuItem::new(track_name, true, None))?;
+                        queue_menu.append(&PredefinedMenuItem::section_header("Queue"))?;
+                    }
+
+                    for item in &queue.queue {
+                        let track_name = match item {
+                            PlayableItem::Track(track) => {
+                                format!("{} · {}", track.name, track.artists[0].name)
+                            }
+                            PlayableItem::Episode(ep) => ep.name.to_string(),
+                            PlayableItem::Unknown(unknown_item) => {
+                                if let Ok(track) =
+                                    serde_json::from_value::<PlaybackTrack>(unknown_item.clone())
+                                {
+                                    format!("{} · {}", track.name, track.artists[0].name)
+                                } else {
+                                    "Unknown".to_string()
+                                }
+                            }
+                        };
+
+                        queue_menu.append(&MenuItem::new(track_name, true, None))?;
+                    }
+
+                    menu.append(&queue_menu)?;
+                }
+
+                for mode in [RepeatState::Off, RepeatState::Context, RepeatState::Track] {
+                    let repeat_menu_mode = CheckMenuItem::new(
+                        get_repeat_state_name(mode),
+                        true,
+                        playback.repeat_state == mode,
+                        None,
+                    );
+
+                    repeat_menu.append(&repeat_menu_mode)?;
+                    self.actions.insert(
+                        repeat_menu_mode.id().clone(),
+                        MenuAction::SetRepeatMode { repeat_mode: mode },
+                    );
+                }
+
+                menu.append(&repeat_menu)?;
+
                 if let Some(device) = &state.device {
                     let connect_menu = Submenu::new(format!("Playing on {}", device.name), true);
 
@@ -123,44 +257,9 @@ impl TrayMenuManager {
 
                     menu.append(&connect_menu)?;
                 }
-
-                let shuffle_item =
-                    CheckMenuItem::new("Shuffle", true, playback.shuffle_state, None);
-
-                menu.append(&shuffle_item)?;
-                self.actions.insert(
-                    shuffle_item.id().clone(),
-                    MenuAction::SetShuffle {
-                        enabled: !playback.shuffle_state,
-                    },
-                );
-
-                let repeat_menu = Submenu::new(
-                    format!(
-                        "Repeat Mode: {}",
-                        get_repeat_state_name(playback.repeat_state)
-                    ),
-                    true,
-                );
-
-                for mode in [RepeatState::Off, RepeatState::Context, RepeatState::Track] {
-                    let repeat_menu_mode = CheckMenuItem::new(
-                        get_repeat_state_name(mode),
-                        true,
-                        playback.repeat_state == mode,
-                        None,
-                    );
-
-                    repeat_menu.append(&repeat_menu_mode)?;
-                    self.actions.insert(
-                        repeat_menu_mode.id().clone(),
-                        MenuAction::SetRepeatMode { repeat_mode: mode },
-                    );
-                }
-
-                menu.append(&repeat_menu)?;
-                menu.append(&PredefinedMenuItem::separator())?;
             }
+
+            menu.append(&PredefinedMenuItem::separator())?;
 
             let logout_item = MenuItem::new("Log Out", true, None);
             self.actions

@@ -23,7 +23,6 @@ pub enum TrayUpdate {
     SetTooltip(String),
     SetMetadata(MediaMetadata),
     SetPosition(std::time::Duration),
-    SetPlaystate(bool),
     RebuildMenu(MenuState),
     Alert(macos::alert::AlertOpts<'static>),
     Quit,
@@ -39,6 +38,7 @@ pub trait AppHandler {
 
 pub trait AppLifecycle {
     async fn initialize(&self, proxy: EventLoopProxy<TrayUpdate>) -> Result<()>;
+    async fn set_playing(&self, is_playing: bool, proxy: &EventLoopProxy<TrayUpdate>);
     async fn on_mount(&self, proxy: EventLoopProxy<TrayUpdate>) -> Result<()>;
     async fn on_event(&self, action: MenuAction, proxy: EventLoopProxy<TrayUpdate>) -> Result<()>;
 }
@@ -179,9 +179,6 @@ impl AppHandler for Sonora {
                     }
                     TrayUpdate::SetMetadata(metadata) => {
                         NSMediaCenter::set_metadata(metadata);
-                    }
-                    TrayUpdate::SetPlaystate(is_playing) => {
-                        NSMediaCenter::set_playback_state(is_playing);
                     }
                     TrayUpdate::SetPosition(position) => {
                         NSMediaCenter::set_playback_position(position);

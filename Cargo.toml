@@ -9,10 +9,21 @@ repository = "https://github.com/Dev-Siri/sonora"
 [package.metadata.bundle]
 name = "Sonora"
 identifier = "siri.dev.sonora"
+
+icon = ["assets/AppIcon.icns"]
+
 version = "0.0.1"
-category = "Music"
+copyright = "Copyright © 2026 Dev-Siri"
+category = "public.app-category.music"
+
 short_description = "Spotify Controller"
 long_description = "Minimal Spotify Connect controller for macOS on the menu bar."
+
+[package.metadata.bundle.osx]
+minimum_system_version = "13.0"
+info_plist_exts = [
+  "packaging/Info.plist"
+]
 
 [dependencies]
 tao = "0.38.0"

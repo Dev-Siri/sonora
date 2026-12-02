@@ -8,7 +8,7 @@ use tokio::sync::Mutex;
 use crate::{
     menu::{MenuAction, MenuState},
     oauth::Oauth,
-    platform::macos,
+    platform::macos::{self, alert::AlertOpts},
     playback::monitor::PlaybackMonitor,
     sonora::{AppLifecycle, TrayUpdate},
 };
@@ -35,6 +35,17 @@ impl AppLifecycle for App {
     async fn initialize(&self, proxy: EventLoopProxy<TrayUpdate>) -> Result<()> {
         self.playback.initialize(proxy).await;
         Ok(())
+    }
+
+    async fn set_playing(&self, is_playing: bool, proxy: &EventLoopProxy<TrayUpdate>) {
+        let state = {
+            let mut s = self.state.lock().await;
+            if let Some(p) = s.playback_state.as_mut() {
+                p.is_playing = is_playing;
+            }
+            s.clone()
+        };
+        let _ = proxy.send_event(TrayUpdate::RebuildMenu(state));
     }
 
     async fn on_mount(&self, proxy: EventLoopProxy<TrayUpdate>) -> Result<()> {
@@ -89,16 +100,21 @@ impl AppLifecycle for App {
             MenuAction::Play => {
                 if let Some(spotify) = self.playback.spotify().await {
                     if let Ok(_) = spotify.resume_playback(None, None).await {
-                        let _ = proxy.send_event(TrayUpdate::SetPlaystate(true));
-                        self.playback.sync_playback().await?;
+                        self.set_playing(true, &proxy).await;
                     }
+                } else {
+                    let _ = proxy.send_event(TrayUpdate::Alert(macos::alert::AlertOpts {
+                        message_text: "Unable to Play Playback",
+                        informative_text: "Spotify couldn't start playback. Check your internet connection and try again.",
+                        alert_style: macos::alert::AlertStyle::Informational,
+                    }));
                 }
             }
             MenuAction::Pause => {
                 if let Some(spotify) = self.playback.spotify().await {
-                    if let Ok(_) = spotify.pause_playback(None).await {
-                        let _ = proxy.send_event(TrayUpdate::SetPlaystate(false));
-                        self.playback.sync_playback().await?;
+                    match spotify.pause_playback(None).await {
+                        Ok(_) => self.set_playing(false, &proxy).await,
+                        Err(err) => log::error!("pause: {err}"),
                     }
                 }
             }
@@ -139,6 +155,12 @@ impl AppLifecycle for App {
                     };
                     if let Ok(_) = spotify.transfer_playback(&device_id, is_playing).await {
                         self.playback.sync_playback().await?;
+                    } else {
+                        let _ = proxy.send_event(TrayUpdate::Alert(macos::alert::AlertOpts {
+                            message_text: "Unable to Transfer Playback",
+                            informative_text: "Spotify couldn't transfer playback to the selected device. Check your internet connection and try again.",
+                            alert_style: macos::alert::AlertStyle::Informational,
+                        }));
                     }
                 }
             }
@@ -152,7 +174,14 @@ impl AppLifecycle for App {
 
                     let _ = proxy.send_event(TrayUpdate::RebuildMenu(state.clone()));
                 }
-                Err(err) => log::error!("Login: {}", err),
+                Err(err) => {
+                    log::error!("Login: {}", err);
+                    let _ = proxy.send_event(TrayUpdate::Alert(AlertOpts {
+                        message_text: "Login Failed",
+                        informative_text: "There was an error logging in to Spotify. Please try again.",
+                        alert_style: macos::alert::AlertStyle::Critical,
+                    }));
+                }
             },
             MenuAction::Logout => {
                 if let Ok(()) = self.oauth.logout().await {

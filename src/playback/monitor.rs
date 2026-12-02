@@ -19,6 +19,10 @@ use crate::{
     sonora::TrayUpdate,
 };
 
+// catch up with playback state every 7 seconds
+// since multiple separate api calls are made, it's better to wait a bit more than 5s
+const REFRESH_INTERVAL: Duration = Duration::from_secs(7);
+
 pub struct PlaybackMonitor {
     state: Arc<Mutex<MenuState>>,
     spotify: RwLock<Option<AuthCodeSpotify>>,
@@ -80,9 +84,28 @@ impl PlaybackMonitor {
             .await?;
 
         let devices = spotify.device().await?;
+        let queue = spotify.current_user_queue().await?;
+
         let state = {
             let mut state = self.state.lock().await;
             state.devices = devices;
+            state.queue = Some(queue);
+
+            match &playback {
+                Some(ctx) => {
+                    state.device = Some(ctx.device.clone());
+                    state.playback_state = Some(PlaybackState {
+                        is_playing: ctx.is_playing,
+                        repeat_state: ctx.repeat_state,
+                        shuffle_state: ctx.shuffle_state,
+                    });
+                }
+                None => {
+                    if let Some(p) = state.playback_state.as_mut() {
+                        p.is_playing = false;
+                    }
+                }
+            }
             state.clone()
         };
 
@@ -92,22 +115,9 @@ impl PlaybackMonitor {
 
         match playback {
             Some(ctx) => {
-                let state = {
-                    let mut state = self.state.lock().await;
-                    state.device = Some(ctx.device);
-                    state.playback_state = Some(PlaybackState {
-                        is_playing: ctx.is_playing,
-                        repeat_state: ctx.repeat_state,
-                        shuffle_state: ctx.shuffle_state,
-                    });
-                    state.clone()
-                };
-
                 let Some(ref proxy) = *self.proxy.read().await else {
                     return Ok(());
                 };
-
-                let _ = proxy.send_event(TrayUpdate::RebuildMenu(state));
 
                 if let Some(item) = ctx.item {
                     match item {
@@ -174,7 +184,7 @@ impl PlaybackMonitor {
     }
 
     async fn run(&self) -> Result<()> {
-        let mut ticker = interval(Duration::from_secs(5));
+        let mut ticker = interval(REFRESH_INTERVAL);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
         loop {

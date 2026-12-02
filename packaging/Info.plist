@@ -1,0 +1,7 @@
+<!-- don't show on the Dock -->
+<key>LSUIElement</key>
+<true/>
+
+<!-- Supports high-resolution displays -->
+<key>NSHighResolutionCapable</key>
+<true/>
