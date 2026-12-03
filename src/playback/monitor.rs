@@ -8,7 +8,7 @@ use rspotify::{
 };
 use tao::event_loop::EventLoopProxy;
 use tokio::{
-    sync::{Mutex, RwLock},
+    sync::{Mutex, Notify, RwLock},
     time::{MissedTickBehavior, interval},
 };
 
@@ -27,6 +27,7 @@ pub struct PlaybackMonitor {
     state: Arc<Mutex<MenuState>>,
     spotify: RwLock<Option<AuthCodeSpotify>>,
     proxy: RwLock<Option<EventLoopProxy<TrayUpdate>>>,
+    refresh: Notify,
 }
 
 impl PlaybackMonitor {
@@ -35,11 +36,16 @@ impl PlaybackMonitor {
             state,
             spotify: RwLock::new(None),
             proxy: RwLock::new(None),
+            refresh: Notify::new(),
         })
     }
 
     pub async fn spotify(&self) -> Option<AuthCodeSpotify> {
         self.spotify.read().await.clone()
+    }
+
+    pub fn request_refresh(&self) {
+        self.refresh.notify_one();
     }
 
     pub async fn authenticate(&self, spotify: AuthCodeSpotify) {
@@ -79,12 +85,12 @@ impl PlaybackMonitor {
         };
 
         let additional_types = [AdditionalType::Track, AdditionalType::Episode];
-        let playback = spotify
-            .current_playback(None, Some(&additional_types))
-            .await?;
 
-        let devices = spotify.device().await?;
-        let queue = spotify.current_user_queue().await?;
+        let (playback, devices, queue) = tokio::try_join!(
+            spotify.current_playback(None, Some(&additional_types)),
+            spotify.device(),
+            spotify.current_user_queue(),
+        )?;
 
         let state = {
             let mut state = self.state.lock().await;
@@ -188,7 +194,11 @@ impl PlaybackMonitor {
         ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
         loop {
-            ticker.tick().await;
+            tokio::select! {
+                _ = ticker.tick() => {},
+                _ = self.refresh.notified() => {},
+            }
+
             if let Err(err) = self.sync_playback().await {
                 log::error!("sync_playback: {}", err);
             }

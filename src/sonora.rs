@@ -99,6 +99,7 @@ impl AppHandler for Sonora {
             .build()?;
 
         let app = Arc::clone(&self.app);
+        let _wake_listener = macos::power::NSWakeListener::new(&app.playback());
 
         let initialize_app = Arc::clone(&app);
         let initialize_proxy = proxy.clone();

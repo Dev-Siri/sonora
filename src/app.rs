@@ -29,6 +29,10 @@ impl App {
             state,
         })
     }
+
+    pub fn playback(&self) -> &Arc<PlaybackMonitor> {
+        &self.playback
+    }
 }
 
 impl AppLifecycle for App {
