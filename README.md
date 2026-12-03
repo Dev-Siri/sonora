@@ -1,8 +1,12 @@
-# Sonora
+<img src="images/sonora.png"/>
 
+<h1 align="center">Sonora</h1>
+<p align="center" style="font-size: 20px;">
 Spotify controller for macOS on the menu-bar.
-
+</p>
+<p align="center" style="font-size: 16px;">
 Native macOS (AppKit) + Rust.
+</p>
 
 ## Why?
 
