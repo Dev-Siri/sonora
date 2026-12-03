@@ -1,4 +1,6 @@
-<img src="images/sonora.png"/>
+<p align="center">
+<img height="500px" src="images/sonora.png"/>
+</p>
 
 <h1 align="center">Sonora</h1>
 <p align="center" style="font-size: 20px;">
