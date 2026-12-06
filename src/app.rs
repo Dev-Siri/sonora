@@ -72,6 +72,7 @@ impl AppLifecycle for App {
 
     async fn on_event(&self, action: MenuAction, proxy: EventLoopProxy<TrayUpdate>) -> Result<()> {
         match action {
+            MenuAction::Refresh => self.playback.request_refresh(),
             MenuAction::Seek(position) => {
                 if let Some(spotify) = self.playback.spotify().await {
                     if let Ok(_) = spotify

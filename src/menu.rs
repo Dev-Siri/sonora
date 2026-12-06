@@ -10,6 +10,7 @@ pub enum MenuAction {
     SetShuffle { enabled: bool },
     SetRepeatMode { repeat_mode: RepeatState },
     Seek(std::time::Duration),
+    Refresh,
     Play,
     Pause,
     Next,
@@ -260,6 +261,11 @@ impl TrayMenuManager {
             }
 
             menu.append(&PredefinedMenuItem::separator())?;
+
+            let refresh_item = MenuItem::new("Refresh", true, None);
+            self.actions
+                .insert(refresh_item.id().clone(), MenuAction::Refresh);
+            menu.append(&refresh_item)?;
 
             let logout_item = MenuItem::new("Log Out", true, None);
             self.actions
